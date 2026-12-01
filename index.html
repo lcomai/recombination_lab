@@ -27,7 +27,7 @@
 <div class="maincol">
 <section class="panel section" aria-labelledby="visual-title">
 <div class="row" style="justify-content:space-between"><h2 id="visual-title">1 · Watch one meiosis</h2><span class="pill" id="co-label">1 crossover</span></div>
-<p class="small">Blue solid and orange dashed distinguish the two homologs. Each begins with two sister chromatids. Crossovers occur between nonsister chromatids.</p>
+<p class="small">Blue solid and orange dashed distinguish the two homologs. Each begins with two sister chromatids. Crossovers occur between nonsister chromatids. The narrow rounded connector joins sister centromeres through meiosis I.</p>
 <div class="stagebar" id="stagebar"></div>
 <div class="diagram-wrap"><svg id="meiosis-svg" viewBox="0 0 1000 420" role="img" aria-label="Animated stages of crossing over and meiotic chromosome segregation"></svg></div>
 <div id="stage-caption" class="caption" aria-live="polite"></div>
@@ -49,15 +49,17 @@
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
-const state={n:3,pos:[5,22,42],labels:['A','B','C'],upper:[true,true,true],maxRate:.05,interference:.75,co:1,example:null,stage:0,playing:false,timer:null,N:1000,mode:'learn',sample:null};
-const stages=['Replicated homologs','Pairing','Crossing over','After exchange','Meiosis I','Meiosis II','Four gametes'];
+const state={n:3,pos:[5,22,42],labels:['A','B','C'],upper:[true,true,true],maxRate:.05,interference:.75,co:1,example:null,stage:0,playing:false,timer:null,motionFrame:null,N:1000,mode:'learn',sample:null};
+const stages=['Replicated homologs','Pairing','Crossing over','Exchange begins','Arms moving','After exchange','Meiosis I','Meiosis II','Four gametes'];
 const captions=[
- 'Each homolog has two identical sister chromatids. The blue and orange homologs carry alternative alleles.',
+ 'Each homolog has two identical sister chromatids. The rounded connector indicates cohesion between their centromeres.',
  'Homologs pair. Their nonsister chromatids can exchange matching chromosome segments.',
  'A crossover joins two nonsister chromatids. Follow the crossing lines at each numbered CO.',
- 'Segments distal to each CO have exchanged. Sister chromatids can now differ in allele combination.',
- 'Homologs separate into two cells. Sister chromatids remain together.',
- 'Sister chromatids separate. Each of the four cells receives one chromatid.',
+ 'The arm segments beyond each crossover begin to move. Centromeres remain fixed.',
+ 'The exchanged arm segments move toward their destination chromatids.',
+ 'Only the arm segment beyond each CO has exchanged. Each chromatid keeps the centromere of its original homolog.',
+ 'Homologs separate into two cells. Centromeric cohesion keeps each sister pair together.',
+ 'Centromeric cohesion is released and sister chromatids separate into four cells.',
  'The four gametes inherit the chromatids shown. Read their genotypes at the labeled loci.'
 ];
 function svg(tag,attrs={},parent){const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(parent)parent.append(e);return e}
@@ -66,22 +68,77 @@ function allele(i,origin){const u=origin===0?state.upper[i]:!state.upper[i];retu
 function parental(origin){return Array.from({length:state.n},(_,i)=>allele(i,origin)).join('')}
 function density(x){if(x>=44&&x<=56)return 0;const d=x<44?44-x:x-56;return state.maxRate*(1-Math.exp(-d/10))}
 function randomCOs(){const proposed=[];for(let x=1;x<99;x+=.55){const spot=x+Math.random()*.55;if(Math.random()<density(spot)*.55)proposed.push(spot)}proposed.sort((a,b)=>a-b);const accepted=[];const scale=20*state.interference;for(const x of proposed){const near=accepted.length?Math.min(...accepted.map(y=>Math.abs(x-y))):Infinity;const reject=scale?Math.exp(-near/scale)*state.interference:0;if(Math.random()>=reject)accepted.push(x)}return accepted}
-function makeTetrad(cos,requireVisibleExchange=false){const source=[0,0,1,1];const events=cos.map(x=>{let pairs=[];for(let a=0;a<2;a++)for(let b=2;b<4;b++)if(!requireVisibleExchange||source[a]!==source[b])pairs.push({a,b});const {a,b}=pairs[Math.floor(Math.random()*pairs.length)];const ev={x,a,b};const t=source[a];source[a]=source[b];source[b]=t;return ev});const origins=[0,0,1,1];const arrays=origins.map(()=>[]);for(let i=0;i<state.n;i++){const copy=origins.slice();for(const ev of events){if(ev.x<state.pos[i]){const t=copy[ev.a];copy[ev.a]=copy[ev.b];copy[ev.b]=t}}for(let k=0;k<4;k++)arrays[k].push(allele(i,copy[k]))}return {events,genotypes:arrays.map(a=>a.join(''))}}
+function exchange(origins,ev){const t=origins[ev.a];origins[ev.a]=origins[ev.b];origins[ev.b]=t}
+function chromatidSourceAt(x,k,events){const sources=[0,1,2,3];if(x<44){for(const ev of events.filter(e=>e.x<44&&e.x>x).sort((a,b)=>b.x-a.x))exchange(sources,ev)}else if(x>56){for(const ev of events.filter(e=>e.x>56&&e.x<x).sort((a,b)=>a.x-b.x))exchange(sources,ev)}return sources[k]}
+function ancestryAt(x,k,events){return chromatidSourceAt(x,k,events)<2?0:1}
+function makeTetrad(cos,requireVisibleExchange=false){const events=[];for(const positions of [cos.filter(x=>x<44).sort((a,b)=>b-a),cos.filter(x=>x>56).sort((a,b)=>a-b)]){const origins=[0,0,1,1];for(const x of positions){const pairs=[];for(let a=0;a<2;a++)for(let b=2;b<4;b++)if(!requireVisibleExchange||origins[a]!==origins[b])pairs.push({a,b});const {a,b}=pairs[Math.floor(Math.random()*pairs.length)],ev={x,a,b};events.push(ev);exchange(origins,ev)}}events.sort((a,b)=>a.x-b.x);const genotypes=Array.from({length:4},(_,k)=>Array.from({length:state.n},(_,i)=>allele(i,ancestryAt(state.pos[i],k,events))).join(''));return {events,genotypes}}
 function exampleCOs(){const xs=[];while(xs.length<state.co){const x=4+Math.random()*92;if(density(x)/state.maxRate>Math.random()&&xs.every(y=>Math.abs(x-y)>15))xs.push(x)}return xs.sort((a,b)=>a-b)}
 function newExample(){stop();state.example=makeTetrad(exampleCOs(),true);state.stage=0;drawVisual()}
-function chromosome(parent,y,k,events,options={}){const left=105,right=800,scale=x=>left+(right-left)*x/100;const boundaries=[0,...events.map(e=>e.x),100];const origins=[0,0,1,1];for(let j=0;j<boundaries.length-1;j++){const x1=scale(boundaries[j]),x2=scale(boundaries[j+1]);if(x2<=x1)continue;const origin=origins[k];svg('line',{x1,y1:y,x2,y2:y,stroke:origin?'#d17400':'#1769b3','stroke-width':12,'stroke-linecap':'butt',...(origin?{'stroke-dasharray':'14 6'}:{})},parent);const ev=events[j];if(ev){const t=origins[ev.a];origins[ev.a]=origins[ev.b];origins[ev.b]=t}}
+function chromosome(parent,y,k,events,options={}){const left=105,right=800,scale=x=>left+(right-left)*x/100;const boundaries=[0,...events.map(e=>e.x),100];for(let j=0;j<boundaries.length-1;j++){const x1=scale(boundaries[j]),x2=scale(boundaries[j+1]);if(x2<=x1)continue;const origin=ancestryAt((boundaries[j]+boundaries[j+1])/2,k,events);svg('line',{x1,y1:y,x2,y2:y,stroke:origin?'#d17400':'#1769b3','stroke-width':12,'stroke-linecap':'butt',...(origin?{'stroke-dasharray':'14 6'}:{})},parent)}
  // The centromere and heterochromatin are drawn above the chromatid so their position stays visible.
  svg('rect',{x:scale(44),y:y-7,width:scale(56)-scale(44),height:14,fill:'#939bad',opacity:.75,rx:4},parent);
  svg('ellipse',{cx:scale(50),cy:y,rx:10,ry:10,fill:'#343f58'},parent);
  for(let i=0;i<state.n;i++){const gx=scale(state.pos[i]);const a=options.parental?allele(i,k<2?0:1):state.example.genotypes[k][i];const gap=Math.min(i?gx-scale(state.pos[i-1]):Infinity,i<state.n-1?scale(state.pos[i+1])-gx:Infinity);const radius=Math.min(17,Math.max(6,gap/2-2)),letterSize=Math.min(20,Math.max(9,radius*1.18));svg('circle',{cx:gx,cy:y,r:radius,fill:'#fff',stroke:'#24344e','stroke-width':2},parent);txt(parent,gx,y+letterSize*.34,a,{size:letterSize,weight:800,anchor:'middle'})}
  return {left,right,scale}}
-function drawVisual(){const root=$('meiosis-svg'),old=root.querySelector('g:last-child');root.replaceChildren();if(old)root.append(old);const g=svg('g',{},root),stage=state.stage,events=state.example.events,scale=x=>105+695*x/100;svg('rect',{x:0,y:0,width:1000,height:420,fill:'#fbfdff'},g);
- if(stage<4){const ys=stage===0?[70,125,270,325]:[115,165,235,285];if(stage===1||stage===2)svg('rect',{x:83,y:84,width:739,height:231,rx:40,fill:'#f0f5fb',stroke:'#d9e4f0','stroke-width':2},g);for(let k=0;k<4;k++){const useEvents=stage===3?events:[];chromosome(g,ys[k],k,useEvents,{parental:stage<3});txt(g,27,ys[k]+5,k<2?'H1':'H2',{size:15,weight:700})}if(stage===2){for(let j=0;j<events.length;j++){const ev=events[j],x=scale(ev.x),y1=ys[ev.a],y2=ys[ev.b];svg('path',{d:`M ${x-11} ${y1} L ${x+11} ${y2} M ${x-11} ${y2} L ${x+11} ${y1}`,stroke:'#17233b','stroke-width':4,fill:'none','stroke-linecap':'round'},g);svg('circle',{cx:x,cy:(y1+y2)/2,r:12,fill:'#f5d777',stroke:'#735720','stroke-width':2},g);txt(g,x,(y1+y2)/2+5,String(j+1),{size:13,weight:800,anchor:'middle'});txt(g,x,348,`CO ${j+1}`,{size:13,weight:750,anchor:'middle'})}}if(stage===3){events.forEach((ev,j)=>{const x=scale(ev.x);svg('line',{x1:x,y1:77,x2:x,y2:322,stroke:'#9f852c','stroke-dasharray':'4 5','stroke-width':2},g);txt(g,x,345,`CO ${j+1}`,{size:13,weight:750,anchor:'middle'})})}if(stage<2)txt(g,450,392,stage===0?'A pair of replicated homologs':'Nonsister chromatids line up for exchange',{size:17,weight:650,anchor:'middle'});
- }else if(stage===4){for(let cell=0;cell<2;cell++){const cy=cell?302:110;svg('rect',{x:70,y:cy-72,width:760,height:145,rx:70,fill:cell?'#fff6e9':'#ecf5fd',stroke:cell?'#e9b768':'#9bc3e2','stroke-width':2},g);for(let sister=0;sister<2;sister++){const k=cell*2+sister;chromosome(g,cy-20+sister*38,k,events)}txt(g,866,cy-5,`Daughter cell ${cell+1}`,{size:17,weight:750});txt(g,866,cy+19,`${cell?'Orange':'Blue'} homolog`,{size:14,weight:600})}}
- else{const ys=[48,148,248,348];for(let k=0;k<4;k++){const cy=ys[k]+16;svg('rect',{x:72,y:cy-42,width:754,height:84,rx:42,fill:k<2?'#eef6fd':'#fff6ea',stroke:k<2?'#a9cce6':'#e8bf83','stroke-width':2},g);chromosome(g,cy,k,events);txt(g,866,cy-5,`Cell ${k+1}`,{size:17,weight:750});if(stage===6)txt(g,866,cy+19,state.example.genotypes[k],{size:18,weight:800})}}
- if(old){if(matchMedia('(prefers-reduced-motion: reduce)').matches)old.remove();else{const fade=old.animate([{opacity:1},{opacity:0}],{duration:480,easing:'ease-in-out',fill:'forwards'});g.animate([{opacity:0},{opacity:1}],{duration:480,easing:'ease-in-out'});fade.onfinish=()=>old.remove()}}$('co-label').textContent=`${state.co} ${state.co===1?'crossover':'crossovers'}`;$('stage-caption').textContent=captions[stage];$('stagebar').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-current',i===stage?'step':'false'));$('play').textContent=state.playing?'Pause':'Play stages';root.setAttribute('aria-label',`${stages[stage]}. ${captions[stage]}`)}
-function stop(){state.playing=false;if(state.timer)clearTimeout(state.timer);state.timer=null}
-function advance(){if(state.stage<6){state.stage++;drawVisual();if(state.playing)state.timer=setTimeout(advance,1450)}else{stop();drawVisual()}}
+function movingChromosome(parent,ys,k,events,mix){const scale=x=>105+695*x/100,bounds=[0,...events.map(e=>e.x),100];const source=bounds.slice(0,-1).map((x,j)=>chromatidSourceAt((x+bounds[j+1])/2,k,events));const rows=source.map(s=>ys[s]+(ys[k]-ys[s])*mix);for(let j=0;j<rows.length;j++){const x1=scale(bounds[j])+(j&&Math.abs(rows[j-1]-rows[j])>.5?9:0),x2=scale(bounds[j+1])-(j<rows.length-1&&Math.abs(rows[j]-rows[j+1])>.5?9:0);const origin=source[j]<2?0:1;svg('line',{x1,y1:rows[j],x2,y2:rows[j],stroke:origin?'#d17400':'#1769b3','stroke-width':12,'stroke-linecap':'butt',...(origin?{'stroke-dasharray':'14 6'}:{})},parent);if(j<rows.length-1&&Math.abs(rows[j]-rows[j+1])>.5){const x=scale(bounds[j+1]);svg('path',{d:`M ${x-9} ${rows[j]} Q ${x} ${(rows[j]+rows[j+1])/2} ${x+9} ${rows[j+1]}`,fill:'none',stroke:'#58677e','stroke-width':3,'stroke-linecap':'round'},parent)}}svg('rect',{x:scale(44),y:ys[k]-7,width:scale(56)-scale(44),height:14,fill:'#939bad',opacity:.75,rx:4},parent);svg('ellipse',{cx:scale(50),cy:ys[k],rx:10,ry:10,fill:'#343f58'},parent);for(let i=0;i<state.n;i++){const gx=scale(state.pos[i]),s=chromatidSourceAt(state.pos[i],k,events),gy=ys[s]+(ys[k]-ys[s])*mix,gap=Math.min(i?gx-scale(state.pos[i-1]):Infinity,i<state.n-1?scale(state.pos[i+1])-gx:Infinity),radius=Math.min(17,Math.max(6,gap/2-2)),size=Math.min(20,Math.max(9,radius*1.18));svg('circle',{cx:gx,cy:gy,r:radius,fill:'#fff',stroke:'#24344e','stroke-width':2},parent);txt(parent,gx,gy+size*.34,state.example.genotypes[k][i],{size,weight:800,anchor:'middle'})}}
+function cohesionConnector(parent,y1,y2){const cx=105+695*.5,top=Math.min(y1,y2)-12,bottom=Math.max(y1,y2)+12;svg('rect',{x:cx-13,y:top,width:26,height:bottom-top,rx:13,ry:13,fill:'#e7dcf3',stroke:'#7758a2','stroke-width':2,opacity:.9},parent)}
+function drawVisual(mixOverride=null,skipFade=false){
+ const root=$('meiosis-svg'),old=skipFade?null:root.querySelector('g:last-child');root.replaceChildren();if(old)root.append(old);
+ const g=svg('g',{},root),stage=state.stage,events=state.example.events,scale=x=>105+695*x/100;
+ svg('rect',{x:0,y:0,width:1000,height:420,fill:'#fbfdff'},g);
+ if(stage<=5){
+  const ys=stage===0?[70,125,270,325]:[115,165,235,285];
+  if(stage>=1&&stage<=4)svg('rect',{x:83,y:84,width:739,height:231,rx:40,fill:'#f0f5fb',stroke:'#d9e4f0','stroke-width':2},g);
+  cohesionConnector(g,ys[0],ys[1]);cohesionConnector(g,ys[2],ys[3]);
+  const moving=stage===3||stage===4||(stage===5&&mixOverride!==null);
+  const mix=mixOverride===null?(stage===3?1/3:stage===4?2/3:1):mixOverride;
+  for(let k=0;k<4;k++){
+   if(moving)movingChromosome(g,ys,k,events,mix);
+   else chromosome(g,ys[k],k,stage===5?events:[],{parental:stage<3});
+   txt(g,27,ys[k]+5,k<2?'H1':'H2',{size:15,weight:700});
+  }
+  if(stage===2)for(let j=0;j<events.length;j++){
+   const ev=events[j],x=scale(ev.x),y1=ys[ev.a],y2=ys[ev.b];
+   svg('path',{d:`M ${x-11} ${y1} L ${x+11} ${y2} M ${x-11} ${y2} L ${x+11} ${y1}`,stroke:'#17233b','stroke-width':4,fill:'none','stroke-linecap':'round'},g);
+   svg('circle',{cx:x,cy:(y1+y2)/2,r:12,fill:'#f5d777',stroke:'#735720','stroke-width':2},g);
+   txt(g,x,(y1+y2)/2+5,String(j+1),{size:13,weight:800,anchor:'middle'});
+   txt(g,x,348,`CO ${j+1}`,{size:13,weight:750,anchor:'middle'});
+  }
+  if(stage>=3)events.forEach((ev,j)=>{
+   const x=scale(ev.x);svg('line',{x1:x,y1:77,x2:x,y2:322,stroke:'#9f852c','stroke-dasharray':'4 5','stroke-width':2},g);
+   txt(g,x,345,`CO ${j+1}`,{size:13,weight:750,anchor:'middle'});
+  });
+  if(stage<2)txt(g,450,392,stage===0?'A pair of replicated homologs':'Nonsister chromatids line up for exchange',{size:17,weight:650,anchor:'middle'});
+ }else if(stage===6){
+  for(let cell=0;cell<2;cell++){
+   const cy=cell?302:110;
+   svg('rect',{x:70,y:cy-72,width:760,height:145,rx:70,fill:cell?'#fff6e9':'#ecf5fd',stroke:cell?'#e9b768':'#9bc3e2','stroke-width':2},g);
+   cohesionConnector(g,cy-20,cy+18);
+   for(let sister=0;sister<2;sister++)chromosome(g,cy-20+sister*38,cell*2+sister,events);
+   txt(g,866,cy-5,`Daughter cell ${cell+1}`,{size:17,weight:750});
+   txt(g,866,cy+19,`${cell?'Orange':'Blue'} homolog`,{size:14,weight:600});
+  }
+ }else{
+  const ys=[48,148,248,348];
+  for(let k=0;k<4;k++){
+   const cy=ys[k]+16;
+   svg('rect',{x:72,y:cy-42,width:754,height:84,rx:42,fill:k<2?'#eef6fd':'#fff6ea',stroke:k<2?'#a9cce6':'#e8bf83','stroke-width':2},g);
+   chromosome(g,cy,k,events);
+   txt(g,866,cy-5,`Cell ${k+1}`,{size:17,weight:750});
+   if(stage===8)txt(g,866,cy+19,state.example.genotypes[k],{size:18,weight:800});
+  }
+ }
+ if(old){if(matchMedia('(prefers-reduced-motion: reduce)').matches)old.remove();else{const fade=old.animate([{opacity:1},{opacity:0}],{duration:480,easing:'ease-in-out',fill:'forwards'});g.animate([{opacity:0},{opacity:1}],{duration:480,easing:'ease-in-out'});fade.onfinish=()=>old.remove()}}
+ $('co-label').textContent=`${state.co} ${state.co===1?'crossover':'crossovers'}`;
+ $('stage-caption').textContent=captions[stage];
+ $('stagebar').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-current',i===stage?'step':'false'));
+ $('play').textContent=state.playing?'Pause':'Play stages';
+ root.setAttribute('aria-label',`${stages[stage]}. ${captions[stage]}`);
+}
+function stop(){state.playing=false;if(state.timer)clearTimeout(state.timer);state.timer=null;if(state.motionFrame)cancelAnimationFrame(state.motionFrame);state.motionFrame=null}
+function exchangeProgress(stage){return stage<=2?0:stage===3?1/3:stage===4?2/3:1}
+function goToStage(next,done){const previous=state.stage;state.stage=Math.max(0,Math.min(stages.length-1,next));const moving=state.stage>=3&&state.stage<=5&&previous>=2&&state.stage===previous+1&&!matchMedia('(prefers-reduced-motion: reduce)').matches;if(!moving){drawVisual();if(done)done(false);return}const from=exchangeProgress(previous),to=exchangeProgress(state.stage),started=performance.now(),duration=950;function frame(now){const t=Math.min(1,(now-started)/duration),eased=t*t*(3-2*t);drawVisual(from+(to-from)*eased,true);if(t<1)state.motionFrame=requestAnimationFrame(frame);else{state.motionFrame=null;drawVisual(null,true);if(done)done(true)}}state.motionFrame=requestAnimationFrame(frame)}
+function advance(){if(state.stage<stages.length-1)goToStage(state.stage+1,animated=>{if(state.playing)state.timer=setTimeout(advance,animated?650:1450)});else{stop();drawVisual()}}
 function updatePositions(){let valid=true;for(let i=0;i<state.n;i++){const el=$(`pos-${i}`);const val=Number(el.value);if(!Number.isFinite(val)||val<3||val>97){valid=false;break}state.pos[i]=val;$(`range-${i}`).value=val}if(valid){for(let i=1;i<state.n;i++)if(state.pos[i]-state.pos[i-1]<2)valid=false}const err=$('position-error');err.textContent=valid?'':'Use coordinates from 3 to 97, with each gene at least 2 units to the right of the previous gene.';if(!valid)return false;const parts=[];for(let i=0;i<state.n-1;i++)parts.push(`${state.labels[i]}–${state.labels[i+1]}: ${state.pos[i+1]-state.pos[i]} units`);$('distance-readout').textContent=parts.join(' · ');return true}
 function positionFields(){const box=$('position-fields');box.replaceChildren();for(let i=0;i<state.n;i++){const row=document.createElement('div');row.className='field';row.innerHTML=`<b>${state.labels[i]}</b><input aria-label="Position of gene ${state.labels[i]}" id="range-${i}" type="range" min="3" max="97" value="${state.pos[i]}"><input aria-label="Position of gene ${state.labels[i]} in units" id="pos-${i}" type="number" min="3" max="97" step="1" value="${state.pos[i]}">`;box.append(row);row.querySelector('input[type=range]').addEventListener('input',e=>{$(`pos-${i}`).value=e.target.value;if(updatePositions())settingsChanged()});row.querySelector('input[type=number]').addEventListener('change',()=>{if(updatePositions())settingsChanged()})}updatePositions()}
 function updatePhaseLabels(){$('b-phase-label').textContent=`Uppercase ${state.labels[1]} on blue homolog`;$('c-phase-label').textContent=`Uppercase ${state.labels[2]} on blue homolog`;$('phase-hint').textContent=`${state.labels[0]} is uppercase on blue. Uncheck ${state.labels[1]} or ${state.labels[2]} to change phase.`}
@@ -118,7 +175,7 @@ for(const [i,id] of [[1,'b-upper'],[2,'c-upper']])$(id).addEventListener('change
 $('intensity').addEventListener('input',e=>{state.maxRate=Number(e.target.value)/100;$('intensity-value').textContent=state.maxRate.toFixed(2);settingsChanged()});
 $('interference').addEventListener('input',e=>{state.interference=Number(e.target.value)/100;$('interference-value').textContent=`${Math.round(state.interference*100)}%`;settingsChanged()});
 document.querySelectorAll('.co-choice').forEach(b=>b.addEventListener('click',()=>{state.co=Number(b.dataset.value);document.querySelectorAll('.co-choice').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));newExample()}));
-$('prev').addEventListener('click',()=>{stop();state.stage=Math.max(0,state.stage-1);drawVisual()});$('next').addEventListener('click',()=>{stop();state.stage=Math.min(6,state.stage+1);drawVisual()});$('play').addEventListener('click',()=>{if(state.playing){stop();drawVisual();return}if(state.stage===6)state.stage=0;state.playing=true;drawVisual();state.timer=setTimeout(advance,1000)});$('new-example').addEventListener('click',newExample);
+$('prev').addEventListener('click',()=>{stop();goToStage(state.stage-1)});$('next').addEventListener('click',()=>{stop();goToStage(state.stage+1)});$('play').addEventListener('click',()=>{if(state.playing){stop();drawVisual();return}if(state.stage===stages.length-1)state.stage=0;state.playing=true;drawVisual();state.timer=setTimeout(advance,1000)});$('new-example').addEventListener('click',newExample);
 document.querySelectorAll('#sample-size button').forEach(b=>b.addEventListener('click',()=>{state.N=Number(b.dataset.value);document.querySelectorAll('#sample-size button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));simulate()}));
 $('simulate').addEventListener('click',simulate);$('new-problem').addEventListener('click',newLinkedProblem);$('download').addEventListener('click',csv);$('learn-tab').addEventListener('click',()=>setMode('learn'));$('problem-tab').addEventListener('click',()=>setMode('problem'));$('reveal').addEventListener('click',()=>{const a=$('problem-answer'),hidden=a.classList.toggle('hidden');$('reveal').textContent=hidden?'Reveal solution':'Hide solution'});
 updatePhaseLabels();positionFields();$('intensity-value').textContent='0.05';$('interference-value').textContent='75%';drawRate();newExample();simulate();
